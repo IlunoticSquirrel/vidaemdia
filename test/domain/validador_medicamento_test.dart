@@ -10,5 +10,13 @@ void main() {
     test('não permite medicamento sem horário', () {
       expect(ValidadorMedicamento.horariosValidos([]), false);
     });
+
+    test('não permite horário inválido', () {
+      expect(ValidadorMedicamento.horariosValidos(['25:90']), false);
+    });
+
+    test('aceita horário válido', () {
+      expect(ValidadorMedicamento.horariosValidos(['08:30']), true);
+    });
   });
 }
