@@ -1,0 +1,20 @@
+class Medicamento {
+  final String nome;
+  final List<String> horarios;
+  final DateTime inicio;
+  final int duracaoDias;
+
+  Medicamento({
+    required this.nome,
+    required this.horarios,
+    required this.inicio,
+    required this.duracaoDias,
+  });
+
+  bool ativoEm(DateTime dia) {
+    final d = DateTime(dia.year, dia.month, dia.day);
+    final i = DateTime(inicio.year, inicio.month, inicio.day);
+    final fim = i.add(Duration(days: duracaoDias));
+    return !d.isBefore(i) && d.isBefore(fim);
+  }
+}
