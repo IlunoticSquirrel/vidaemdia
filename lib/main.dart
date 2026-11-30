@@ -1,121 +1,463 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:vidaemdia/domain/medicamento.dart';
+import 'package:vidaemdia/domain/agenda.dart';
+import 'package:vidaemdia/domain/validador_medicamento.dart';
+import 'package:vidaemdia/domain/registro_doses.dart';
+import 'package:vidaemdia/data/repositorio_local.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'VidaEmDia',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF286B50)),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      builder: (context, child) {
+        return MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(1.25)),
+          child: child!,
+        );
+      },
+      home: const TelaInicial(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class TelaInicial extends StatefulWidget {
+  const TelaInicial({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<TelaInicial> createState() => _TelaInicialState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _TelaInicialState extends State<TelaInicial> {
+  final repositorio = RepositorioLocal();
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  List<Medicamento> medicamentos = [];
+  RegistroDoses registro = RegistroDoses();
+
+  bool carregando = true;
+  bool salvando = false;
+  String? erro;
+
+  @override
+  void initState() {
+    super.initState();
+    carregarDados();
+  }
+
+  Future<void> carregarDados() async {
+    try {
+      final lista = await repositorio.carregarMedicamentos();
+      final doses = await repositorio.carregarDoses();
+
+      if (!mounted) return;
+
+      setState(() {
+        medicamentos = lista;
+        registro = doses;
+        carregando = false;
+        erro = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        carregando = false;
+        erro = 'Não foi possível carregar os dados.';
+      });
+    }
+  }
+
+  void mostrarMensagem(String mensagem) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(mensagem)));
+  }
+
+  Future<void> cadastrarMedicamento() async {
+    final medicamento = await Navigator.push<Medicamento>(
+      context,
+      MaterialPageRoute(builder: (context) => const TelaCadastro()),
+    );
+
+    if (medicamento == null || !mounted) return;
+
+    if (medicamentos.any(
+      (m) => m.nome.toLowerCase() == medicamento.nome.toLowerCase(),
+    )) {
+      mostrarMensagem('Já existe um medicamento com esse nome.');
+      return;
+    }
+
+    final novaLista = [...medicamentos, medicamento];
+
+    setState(() => salvando = true);
+
+    try {
+      await repositorio.salvarMedicamentos(novaLista);
+
+      if (!mounted) return;
+
+      setState(() {
+        medicamentos = novaLista;
+      });
+
+      mostrarMensagem('Medicamento cadastrado!');
+    } catch (_) {
+      if (mounted) {
+        mostrarMensagem('Não foi possível salvar o medicamento.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => salvando = false);
+      }
+    }
+  }
+
+  Future<void> confirmarDose(String nome, String horario, DateTime dia) async {
+    if (salvando || registro.jaConfirmada(nome, horario, dia)) {
+      return;
+    }
+
+    final novoRegistro = RegistroDoses.fromList(registro.toList());
+
+    novoRegistro.confirmar(nome, horario, dia);
+
+    setState(() => salvando = true);
+
+    try {
+      await repositorio.salvarDoses(novoRegistro);
+
+      if (!mounted) return;
+
+      setState(() {
+        registro = novoRegistro;
+      });
+
+      mostrarMensagem('Dose registrada com sucesso!');
+    } catch (_) {
+      if (mounted) {
+        mostrarMensagem('Não foi possível registrar a dose.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => salvando = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
+    final hoje = DateTime.now();
+
+    final agenda = Agenda.doDia(medicamentos, hoje);
+
     return Scaffold(
       appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+        title: const Text('VidaEmDia'),
+        backgroundColor: const Color(0xFF286B50),
+        foregroundColor: Colors.white,
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+      body: carregando
+          ? const Center(child: CircularProgressIndicator())
+          : erro != null
+          ? Center(child: Text(erro!))
+          : Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Remédios de hoje',
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  Text('${hoje.day}/${hoje.month}/${hoje.year}'),
+                  const SizedBox(height: 20),
+                  Expanded(
+                    child: agenda.isEmpty
+                        ? const Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.medication_outlined,
+                                  size: 70,
+                                  color: Colors.grey,
+                                ),
+                                SizedBox(height: 16),
+                                Text(
+                                  'Nenhum medicamento para hoje.',
+                                  textAlign: TextAlign.center,
+                                ),
+                                SizedBox(height: 8),
+                                Text(
+                                  'Cadastre um medicamento para começar.',
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ),
+                          )
+                        : ListView.builder(
+                            itemCount: agenda.length,
+                            itemBuilder: (context, index) {
+                              final item = agenda[index];
+                              final nome = item.medicamento.nome;
+                              final horario = item.horario;
+
+                              final tomada = registro.jaConfirmada(
+                                nome,
+                                horario,
+                                hoje,
+                              );
+
+                              return Card(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        horario,
+                                        style: const TextStyle(
+                                          fontSize: 24,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      Text(nome),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        tomada ? 'Dose confirmada' : 'Pendente',
+                                        style: TextStyle(
+                                          color: tomada
+                                              ? Colors.green.shade800
+                                              : Colors.orange.shade900,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      SizedBox(
+                                        width: double.infinity,
+                                        height: 52,
+                                        child: FilledButton.icon(
+                                          onPressed: tomada || salvando
+                                              ? null
+                                              : () => confirmarDose(
+                                                  nome,
+                                                  horario,
+                                                  hoje,
+                                                ),
+                                          icon: Icon(
+                                            tomada
+                                                ? Icons.check_circle
+                                                : Icons.check,
+                                          ),
+                                          label: Text(
+                                            tomada ? 'Confirmado' : 'Tomei',
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 58,
+                    child: FilledButton.icon(
+                      onPressed: salvando ? null : cadastrarMedicamento,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Novo medicamento'),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Este aplicativo não substitui orientação médica.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
+    );
+  }
+}
+
+class TelaCadastro extends StatefulWidget {
+  const TelaCadastro({super.key});
+
+  @override
+  State<TelaCadastro> createState() => _TelaCadastroState();
+}
+
+class _TelaCadastroState extends State<TelaCadastro> {
+  final formulario = GlobalKey<FormState>();
+  final nomeController = TextEditingController();
+  final duracaoController = TextEditingController();
+
+  final List<String> horarios = [];
+
+  @override
+  void dispose() {
+    nomeController.dispose();
+    duracaoController.dispose();
+    super.dispose();
+  }
+
+  Future<void> adicionarHorario() async {
+    final horario = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 8, minute: 0),
+      builder: (context, child) {
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: child!,
+        );
+      },
+    );
+
+    if (horario == null || !mounted) return;
+
+    final hora = horario.hour.toString().padLeft(2, '0');
+    final minuto = horario.minute.toString().padLeft(2, '0');
+    final valor = '$hora:$minuto';
+
+    if (!horarios.contains(valor)) {
+      setState(() {
+        horarios.add(valor);
+        horarios.sort();
+      });
+    }
+  }
+
+  void salvar() {
+    if (!formulario.currentState!.validate()) return;
+
+    if (!ValidadorMedicamento.horariosValidos(horarios)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Adicione pelo menos um horário.')),
+      );
+      return;
+    }
+
+    final medicamento = Medicamento(
+      nome: nomeController.text.trim(),
+      horarios: List<String>.from(horarios),
+      inicio: DateTime.now(),
+      duracaoDias: int.parse(duracaoController.text),
+    );
+
+    Navigator.pop(context, medicamento);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Novo medicamento'),
+        backgroundColor: const Color(0xFF286B50),
+        foregroundColor: Colors.white,
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Form(
+          key: formulario,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Dados do medicamento',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 24),
+              TextFormField(
+                controller: nomeController,
+                decoration: const InputDecoration(
+                  labelText: 'Nome do medicamento',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (valor) {
+                  if (!ValidadorMedicamento.nomeValido(valor ?? '')) {
+                    return 'Informe o nome.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 20),
+              TextFormField(
+                controller: duracaoController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Duração em dias',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (valor) {
+                  final dias = int.tryParse(valor ?? '');
+
+                  if (dias == null || dias <= 0) {
+                    return 'Informe uma duração válida.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                'Horários',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: horarios.map((horario) {
+                  return InputChip(
+                    label: Text(horario),
+                    onDeleted: () {
+                      setState(() {
+                        horarios.remove(horario);
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: OutlinedButton.icon(
+                  onPressed: adicionarHorario,
+                  icon: const Icon(Icons.access_time),
+                  label: const Text('Adicionar horário'),
+                ),
+              ),
+              const SizedBox(height: 32),
+              SizedBox(
+                width: double.infinity,
+                height: 58,
+                child: FilledButton(
+                  onPressed: salvar,
+                  child: const Text('Salvar medicamento'),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

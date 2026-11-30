@@ -1,30 +1,50 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vidaemdia/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('Exibe a tela inicial do VidaEmDia', (tester) async {
     await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('VidaEmDia'), findsOneWidget);
+    expect(find.text('Remédios de hoje'), findsOneWidget);
+    expect(find.text('Novo medicamento'), findsOneWidget);
+    expect(find.text('Nenhum medicamento para hoje.'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  testWidgets('Abre a tela de cadastro', (tester) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.text('Novo medicamento'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dados do medicamento'), findsOneWidget);
+    expect(find.text('Nome do medicamento'), findsOneWidget);
+    expect(find.text('Duração em dias'), findsOneWidget);
+    expect(find.text('Adicionar horário'), findsOneWidget);
+    expect(find.text('Salvar medicamento'), findsOneWidget);
+  });
+
+  testWidgets('Impede cadastro com campos vazios', (tester) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Novo medicamento'));
+    await tester.pumpAndSettle();
+
+    final botao = find.text('Salvar medicamento');
+
+    await tester.ensureVisible(botao);
+    await tester.tap(botao);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Informe o nome.'), findsOneWidget);
+    expect(find.text('Informe uma duração válida.'), findsOneWidget);
   });
 }
