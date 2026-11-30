@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vidaemdia/domain/medicamento.dart';
 import 'package:vidaemdia/data/repositorio_local.dart';
+import 'package:vidaemdia/domain/registro_doses.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -32,4 +33,19 @@ void main() {
     expect(medicamentos.first.inicio, DateTime(2026, 11, 1));
     expect(medicamentos.first.duracaoDias, 10);
   });
+test('repositorio grava e recupera doses confirmadas', () async {
+  final repositorio = RepositorioLocal();
+  final registro = RegistroDoses();
+  final dia = DateTime(2026, 11, 30);
+
+  registro.confirmar('Losartana', '08:00', dia);
+
+  await repositorio.salvarDoses(registro);
+
+  final novoRepositorio = RepositorioLocal();
+  final copia = await novoRepositorio.carregarDoses();
+
+  expect(copia.jaConfirmada('Losartana', '08:00', dia), true);
+  expect(copia.jaConfirmada('Losartana', '20:00', dia), false);
+});
 }
