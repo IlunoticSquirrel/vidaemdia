@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vidaemdia/domain/medicamento.dart';
+import 'package:vidaemdia/domain/registro_doses.dart';
 
 class RepositorioLocal {
   static const String chaveMedicamentos = 'medicamentos';
+  static const String chaveDoses = 'doses';
 
   Future<void> salvarMedicamentos(
     List<Medicamento> medicamentos,
@@ -32,5 +34,25 @@ class RepositorioLocal {
               m as Map<String, dynamic>,
             ))
         .toList();
+  }
+
+  Future<void> salvarDoses(RegistroDoses registro) async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = jsonEncode(registro.toList());
+
+    await prefs.setString(chaveDoses, json);
+  }
+
+  Future<RegistroDoses> carregarDoses() async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = prefs.getString(chaveDoses);
+
+    if (json == null) {
+      return RegistroDoses();
+    }
+
+    return RegistroDoses.fromList(
+      List<String>.from(jsonDecode(json)),
+    );
   }
 }
